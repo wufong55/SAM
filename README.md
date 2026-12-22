@@ -57,4 +57,6 @@
 ## 檔案說明
 
 - `index.html`：主程式（單檔純前端架構，包含介面、行事曆引擎、百分卡計分與 Google Calendar API 雙向同步）。
+- `icon.svg`、`icon-180.png`、`icon-192.png`、`icon-512.png`：筆記本風格 APP 顯示圖示（供瀏覽器分頁、iOS 加入主畫面及 Android／桌面 PWA 使用）。
+- `manifest.json`：Web App Manifest 設定檔（支援手機加入主畫面與安裝為獨立應用程式）。
 - `README.md`：系統使用說明與注意事項。
