@@ -16,8 +16,6 @@
 ## 快速開始
 
 1. **開啟系統**
-   - 建議透過已部署的網址（如 GitHub Pages / Vercel）或本機伺服器（如 `http://localhost`）開啟 `index.html`。
-   - *注意：Google OAuth 登入不支援直接以 `file://` 雙擊本機檔案開啟，請務必透過 `https://` 或 `http://localhost` 網址使用 Google 同步功能。*
 2. **連結 Google 行事曆**
    - 系統已於 `index.html` 內建預設的 Google OAuth Client ID（亦可於右上角 ⚙️「系統設定」中自行覆寫）。
    - 點擊右上角 **「連結 Google」** → 選擇 Google 帳號並允許日曆存取權限 → 自動建立／載入 **「百分卡活動量」** 子日曆。
@@ -59,5 +57,4 @@
 ## 檔案說明
 
 - `index.html`：主程式（單檔純前端架構，包含介面、行事曆引擎、百分卡計分與 Google Calendar API 雙向同步）。
-- `GOOGLE_CLIENT_ID.txt`：Google OAuth Client ID 紀錄檔。
 - `README.md`：系統使用說明與注意事項。
