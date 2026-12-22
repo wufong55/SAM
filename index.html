@@ -96,7 +96,8 @@
       margin: 4px auto 0;
     }
     /* 防止拖曳選取文字 */
-    body.is-resizing {
+    body.is-resizing,
+    body.is-selecting-range {
       user-select: none;
       cursor: ns-resize;
     }
@@ -265,7 +266,7 @@
     <div class="flex items-center gap-2 flex-wrap">
       <span>📌 放置模式已啟動：</span>
       <span id="stampBannerLabel" class="px-2 py-0.5 rounded bg-white/20 font-bold"></span>
-      <span>— 請點擊行事曆任一時段（或「全天」列）立即新增</span>
+      <span>— 請點擊或拖拉行事曆時段（或「全天」列）立即新增</span>
     </div>
     <button onclick="clearStampMode()" class="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-bold shrink-0">取消</button>
   </div>
@@ -488,22 +489,16 @@
           <!-- 時間選擇區 (全天時隱藏) -->
           <div id="evTimeInputsWrap" class="space-y-3">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <!-- 開始時間：15分鐘下拉 + 任意分鐘輸入 -->
+              <!-- 開始時間：24小時制 15分鐘下拉 -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">開始時間（可選 15 分或自訂分鐘）</label>
-                <div class="flex gap-1.5">
-                  <select id="evStartTimeSelect" onchange="onStartTimeSelectChange()" class="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-medium focus:ring-2 focus:ring-gcal-blue outline-none"></select>
-                  <input id="evStartTimeCustom" type="time" step="60" onchange="onStartTimeCustomChange()" class="w-[102px] rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs font-semibold focus:ring-2 focus:ring-gcal-blue outline-none" title="手動輸入任意分鐘" />
-                </div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">開始時間（24小時制）</label>
+                <select id="evStartTimeSelect" onchange="onStartTimeSelectChange()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium focus:ring-2 focus:ring-gcal-blue outline-none"></select>
               </div>
 
-              <!-- 結束時間：自動標示相對時長 + 任意分鐘輸入 -->
+              <!-- 結束時間：24小時制自動標示相對時長 -->
               <div>
-                <label class="block text-[11px] font-semibold text-slate-500 mb-1">結束時間（含相對時長）</label>
-                <div class="flex gap-1.5">
-                  <select id="evEndTimeSelect" onchange="onEndTimeSelectChange()" class="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-medium focus:ring-2 focus:ring-gcal-blue outline-none"></select>
-                  <input id="evEndTimeCustom" type="time" step="60" onchange="onEndTimeCustomChange()" class="w-[102px] rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs font-semibold focus:ring-2 focus:ring-gcal-blue outline-none" title="手動輸入任意分鐘" />
-                </div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">結束時間（24小時制・含時長）</label>
+                <select id="evEndTimeSelect" onchange="onEndTimeSelectChange()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium focus:ring-2 focus:ring-gcal-blue outline-none"></select>
               </div>
             </div>
 
@@ -782,6 +777,9 @@
     let modalDurationMinutes = 30;
     // Resize 狀態追蹤
     let resizeState = null;
+    // 週檢視拖拉建立時間段狀態追蹤
+    let rangeCreateState = null;
+    let justFinishedRangeDrag = false;
 
     // ==================== 3. 時間與日期工具函式 ====================
     const pad2 = (n) => String(n).padStart(2, '0');
@@ -1222,6 +1220,7 @@
         return `
           <div class="relative h-full day-col cursor-pointer hover:bg-slate-50/30"
                data-date="${dk}"
+               onpointerdown="startRangeCreate(event, '${dk}')"
                ondragover="handleWeekColDragOver(event, '${dk}')"
                ondragleave="handleWeekColDragLeave(event)"
                ondrop="handleWeekColDrop(event, '${dk}')"
@@ -1254,6 +1253,7 @@
 
     // 點擊週檢視空白處：上半小時 :00、下半小時 :30
     function handleWeekColClick(e, dateKey) {
+      if (justFinishedRangeDrag) return;
       const rect = e.currentTarget.getBoundingClientRect();
       const relY = Math.max(0, Math.min(rect.height - 1, e.clientY - rect.top));
       const rawMins = (relY / HOUR_HEIGHT) * 60;
@@ -1264,6 +1264,166 @@
         quickAddTimedEvent(state.stampTypeId, dateKey, startTime, false);
       } else {
         openEventModal(null, dateKey, startTime, false);
+      }
+    }
+
+    // ==================== 7.5 週檢視拖拉建立時間段（Google 行事曆操作體驗） ====================
+    function clearRangeCreatePreview() {
+      document.querySelectorAll('.range-create-preview').forEach(el => el.remove());
+    }
+
+    function startRangeCreate(e, dateKey) {
+      if (e.button !== 0 || e.pointerType === 'touch') return;
+      if (e.target.closest('[id^="evblock-"]') || e.target.closest('.resize-handle')) return;
+      if (resizeState) return;
+
+      clearRangeCreatePreview();
+      const colEl = e.currentTarget;
+      const snap = Number(state.settings.snapMinutes) || 15;
+      const anchorMins = Math.min(23 * 60 + 45, getSnappedMinutesFromPointer(colEl, e.clientY));
+
+      rangeCreateState = {
+        colEl,
+        dateKey,
+        snap,
+        startClientY: e.clientY,
+        anchorMins,
+        startMins: anchorMins,
+        endMins: Math.min(23 * 60 + 59, anchorMins + snap),
+        hasDragged: false,
+        previewEl: null
+      };
+
+      window.addEventListener('pointermove', onRangeCreateMove);
+      window.addEventListener('pointerup', onRangeCreateEnd);
+      window.addEventListener('pointercancel', onRangeCreateCancel);
+      window.addEventListener('keydown', onRangeCreateKeydown);
+    }
+
+    function ensureRangePreviewEl(st) {
+      if (st.previewEl) return st.previewEl;
+      const el = document.createElement('div');
+      const stampType = state.stampTypeId ? TYPE_MAP[state.stampTypeId] : null;
+      const colorCls = stampType
+        ? getCategoryColors(stampType.category).block
+        : 'bg-gcal-blue/20 border-2 border-gcal-blue text-gcal-blueDark';
+      el.className = `range-create-preview absolute left-[2px] right-[2px] rounded-lg px-1.5 py-1 pointer-events-none z-30 shadow-md overflow-hidden leading-tight ${colorCls}`;
+      st.colEl.appendChild(el);
+      st.previewEl = el;
+      return el;
+    }
+
+    function updateRangePreviewEl(st) {
+      const el = ensureRangePreviewEl(st);
+      const duration = Math.max(st.snap, st.endMins - st.startMins);
+      const topPx = (st.startMins / 60) * HOUR_HEIGHT;
+      const heightPx = Math.max(24, (duration / 60) * HOUR_HEIGHT - 2);
+      const startTime = minutesToTime(st.startMins);
+      const endTime = minutesToTime(st.endMins);
+      const stampType = state.stampTypeId ? TYPE_MAP[state.stampTypeId] : null;
+      const title = stampType ? `${stampType.code} ${stampType.name}` : '新活動時段';
+
+      el.style.top = `${topPx}px`;
+      el.style.height = `${heightPx}px`;
+      el.innerHTML = duration <= 30
+        ? `<div class="text-[11px] font-extrabold truncate">${startTime}–${endTime} ${title}</div>`
+        : `<div class="text-[11px] font-extrabold truncate">${title}</div>
+           <div class="text-[10px] font-bold opacity-90 truncate mt-0.5">${startTime}–${endTime} (${formatDurationLabel(duration)})</div>`;
+    }
+
+    function onRangeCreateMove(e) {
+      if (!rangeCreateState) return;
+      const st = rangeCreateState;
+      const dy = Math.abs(e.clientY - st.startClientY);
+      if (!st.hasDragged && dy < 6) return;
+
+      if (!st.hasDragged) {
+        st.hasDragged = true;
+        document.body.classList.add('is-selecting-range');
+      }
+
+      // 靠近捲動區邊緣時自動微幅捲動
+      const scrollWrap = document.getElementById('weekGridScroll');
+      if (scrollWrap) {
+        const sRect = scrollWrap.getBoundingClientRect();
+        if (e.clientY < sRect.top + 36) scrollWrap.scrollTop -= 14;
+        else if (e.clientY > sRect.bottom - 36) scrollWrap.scrollTop += 14;
+      }
+
+      const rect = st.colEl.getBoundingClientRect();
+      const relY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+      const rawMins = (relY / HOUR_HEIGHT) * 60;
+      let currMins = Math.round(rawMins / st.snap) * st.snap;
+      if (currMins >= 24 * 60) currMins = 23 * 60 + 59;
+      currMins = Math.max(0, currMins);
+
+      if (currMins > st.anchorMins) {
+        st.startMins = st.anchorMins;
+        st.endMins = currMins;
+      } else if (currMins < st.anchorMins) {
+        st.startMins = currMins;
+        st.endMins = Math.min(23 * 60 + 59, st.anchorMins);
+      } else {
+        // 拖曳位移仍在同一個刻度內時，依拖曳方向保留至少一個刻度
+        if (e.clientY >= st.startClientY) {
+          st.startMins = st.anchorMins;
+          st.endMins = Math.min(23 * 60 + 59, st.anchorMins + st.snap);
+        } else {
+          st.startMins = Math.max(0, st.anchorMins - st.snap);
+          st.endMins = st.anchorMins;
+        }
+      }
+
+      if (st.endMins <= st.startMins) {
+        st.endMins = Math.min(23 * 60 + 59, st.startMins + st.snap);
+      }
+
+      updateRangePreviewEl(st);
+    }
+
+    function cleanupRangeCreate(keepPreview = false) {
+      window.removeEventListener('pointermove', onRangeCreateMove);
+      window.removeEventListener('pointerup', onRangeCreateEnd);
+      window.removeEventListener('pointercancel', onRangeCreateCancel);
+      window.removeEventListener('keydown', onRangeCreateKeydown);
+      document.body.classList.remove('is-selecting-range');
+      if (!keepPreview) clearRangeCreatePreview();
+      rangeCreateState = null;
+    }
+
+    function onRangeCreateCancel() {
+      cleanupRangeCreate(false);
+    }
+
+    function onRangeCreateKeydown(e) {
+      if (e.key === 'Escape' && rangeCreateState) {
+        cleanupRangeCreate(false);
+      }
+    }
+
+    function onRangeCreateEnd() {
+      if (!rangeCreateState) return;
+      const st = rangeCreateState;
+      const dragged = st.hasDragged;
+      const dateKey = st.dateKey;
+      const startTime = minutesToTime(st.startMins);
+      const endTime = minutesToTime(st.endMins);
+
+      if (!dragged) {
+        cleanupRangeCreate(false);
+        return;
+      }
+
+      justFinishedRangeDrag = true;
+      setTimeout(() => { justFinishedRangeDrag = false; }, 60);
+
+      if (state.stampTypeId) {
+        cleanupRangeCreate(false);
+        quickAddTimedEvent(state.stampTypeId, dateKey, startTime, false, endTime);
+      } else {
+        // 保留預覽色塊直到建立活動視窗關閉或儲存
+        cleanupRangeCreate(true);
+        openEventModal(null, dateKey, startTime, false, endTime);
       }
     }
 
@@ -1538,12 +1698,14 @@
       renderPalette();
     }
 
-    function quickAddTimedEvent(typeId, dateKey, startTime, allDay) {
+    function quickAddTimedEvent(typeId, dateKey, startTime, allDay, customEndTime = null) {
       const t = TYPE_MAP[typeId];
       const dur = Number(state.settings.defaultDuration) || 30;
       const endObj = allDay
         ? { date: dateKey, time: startTime }
-        : msToDateAndTime(combineDateTimeToMs(dateKey, startTime) + dur * 60000);
+        : (customEndTime
+            ? { date: dateKey, time: customEndTime }
+            : msToDateAndTime(combineDateTimeToMs(dateKey, startTime) + dur * 60000));
 
       const newEv = {
         id: 'ev_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
@@ -1711,6 +1873,10 @@
         const val = minutesToTime(endM);
         opts.push(`<option value="${val}">${val} (${formatDurationLabel(offset)})</option>`);
       }
+      if (!opts.length && !selectedEndTime) {
+        const diff = Math.max(1, 23 * 60 + 59 - startMins);
+        opts.push(`<option value="23:59">23:59 (${formatDurationLabel(diff)})</option>`);
+      }
       endSel.innerHTML = opts.join('');
       if (selectedEndTime && [...endSel.options].some(o => o.value === selectedEndTime)) {
         endSel.value = selectedEndTime;
@@ -1739,13 +1905,14 @@
 
     function setStartTimeUI(hhmm) {
       const sel = document.getElementById('evStartTimeSelect');
+      sel.querySelectorAll('option[data-custom="1"]').forEach(o => o.remove());
       if (![...sel.options].some(o => o.value === hhmm)) {
         const opt = document.createElement('option');
         opt.value = hhmm; opt.textContent = hhmm;
+        opt.setAttribute('data-custom', '1');
         sel.prepend(opt);
       }
       sel.value = hhmm;
-      document.getElementById('evStartTimeCustom').value = hhmm;
     }
 
     function onStartDateChange() {
@@ -1759,14 +1926,6 @@
 
     function onStartTimeSelectChange() {
       const val = document.getElementById('evStartTimeSelect').value;
-      document.getElementById('evStartTimeCustom').value = val;
-      shiftEndTimeByDuration(val);
-    }
-
-    function onStartTimeCustomChange() {
-      const val = document.getElementById('evStartTimeCustom').value;
-      if (!val) return;
-      setStartTimeUI(val);
       shiftEndTimeByDuration(val);
     }
 
@@ -1775,30 +1934,19 @@
       const sDate = document.getElementById('evStartDate').value;
       const newEndObj = msToDateAndTime(combineDateTimeToMs(sDate, newStartTime) + modalDurationMinutes * 60000);
       document.getElementById('evEndDate').value = newEndObj.date;
-      document.getElementById('evEndTimeCustom').value = newEndObj.time;
       populateEndTimeSelect(newStartTime, newEndObj.time);
       validateEventDates();
     }
 
     function onEndTimeSelectChange() {
-      const val = document.getElementById('evEndTimeSelect').value;
-      document.getElementById('evEndTimeCustom').value = val;
-      recalcModalDuration();
-    }
-
-    function onEndTimeCustomChange() {
-      const val = document.getElementById('evEndTimeCustom').value;
-      if (!val) return;
-      const startTime = document.getElementById('evStartTimeCustom').value;
-      populateEndTimeSelect(startTime, val);
       recalcModalDuration();
     }
 
     function recalcModalDuration() {
       const sDate = document.getElementById('evStartDate').value;
       const eDate = document.getElementById('evEndDate').value;
-      const sTime = document.getElementById('evStartTimeCustom').value;
-      const eTime = document.getElementById('evEndTimeCustom').value;
+      const sTime = document.getElementById('evStartTimeSelect').value || '09:30';
+      const eTime = document.getElementById('evEndTimeSelect').value || '10:00';
       const diff = Math.round((combineDateTimeToMs(eDate, eTime) - combineDateTimeToMs(sDate, sTime)) / 60000);
       if (diff > 0) modalDurationMinutes = diff;
       highlightDurationChip(modalDurationMinutes);
@@ -1808,10 +1956,9 @@
     function applyQuickDuration(mins) {
       modalDurationMinutes = mins;
       const sDate = document.getElementById('evStartDate').value;
-      const sTime = document.getElementById('evStartTimeCustom').value || '09:30';
+      const sTime = document.getElementById('evStartTimeSelect').value || '09:30';
       const endObj = msToDateAndTime(combineDateTimeToMs(sDate, sTime) + mins * 60000);
       document.getElementById('evEndDate').value = endObj.date;
-      document.getElementById('evEndTimeCustom').value = endObj.time;
       populateEndTimeSelect(sTime, endObj.time);
       validateEventDates();
     }
@@ -1835,15 +1982,15 @@
         return ok;
       }
 
-      const sTime = document.getElementById('evStartTimeCustom').value;
-      const eTime = document.getElementById('evEndTimeCustom').value;
-      const ok = combineDateTimeToMs(eDate, eTime) > combineDateTimeToMs(sDate, sTime);
+      const sTime = document.getElementById('evStartTimeSelect').value;
+      const eTime = document.getElementById('evEndTimeSelect').value;
+      const ok = !!sTime && !!eTime && combineDateTimeToMs(eDate, eTime) > combineDateTimeToMs(sDate, sTime);
       errEl.classList.toggle('hidden', ok);
       if (!ok) errEl.textContent = '結束時間必須晚於開始時間！';
       return ok;
     }
 
-    function openEventModal(eventId = null, defaultDate = null, defaultStartTime = null, defaultAllDay = false) {
+    function openEventModal(eventId = null, defaultDate = null, defaultStartTime = null, defaultAllDay = false, defaultEndTime = null) {
       const modal = document.getElementById('eventModal');
       const delBtn = document.getElementById('evDeleteBtn');
       const dupBtn = document.getElementById('evDuplicateBtn');
@@ -1867,7 +2014,6 @@
           ? (Number(state.settings.defaultDuration) || 30)
           : Math.max(15, Math.round((combineDateTimeToMs(ev.endDate, ev.endTime) - combineDateTimeToMs(ev.startDate, ev.startTime)) / 60000));
         setStartTimeUI(ev.startTime || '09:30');
-        document.getElementById('evEndTimeCustom').value = ev.endTime || '10:00';
         populateEndTimeSelect(ev.startTime || '09:30', ev.endTime || '10:00');
         delBtn.classList.remove('hidden');
         dupBtn.classList.remove('hidden');
@@ -1880,13 +2026,22 @@
         document.getElementById('evAllDay').checked = !!defaultAllDay;
         const sDate = defaultDate || formatDateKey(state.currentDate);
         const sTime = defaultStartTime || '09:30';
-        modalDurationMinutes = Number(state.settings.defaultDuration) || 30;
-        const endObj = msToDateAndTime(combineDateTimeToMs(sDate, sTime) + modalDurationMinutes * 60000);
+        let endObj;
+        if (!defaultAllDay && defaultEndTime) {
+          const dragDiff = Math.round((combineDateTimeToMs(sDate, defaultEndTime) - combineDateTimeToMs(sDate, sTime)) / 60000);
+          if (dragDiff > 0) {
+            modalDurationMinutes = dragDiff;
+            endObj = { date: sDate, time: defaultEndTime };
+          }
+        }
+        if (!endObj) {
+          modalDurationMinutes = Number(state.settings.defaultDuration) || 30;
+          endObj = msToDateAndTime(combineDateTimeToMs(sDate, sTime) + modalDurationMinutes * 60000);
+        }
 
         document.getElementById('evStartDate').value = sDate;
         document.getElementById('evEndDate').value = defaultAllDay ? sDate : endObj.date;
         setStartTimeUI(sTime);
-        document.getElementById('evEndTimeCustom').value = endObj.time;
         populateEndTimeSelect(sTime, endObj.time);
         document.getElementById('evCompleted').checked = false;
         document.getElementById('evLocation').value = '';
@@ -1899,11 +2054,15 @@
       updateModalScorePreview();
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      if (!eventId) {
+        setTimeout(() => document.getElementById('evTarget')?.focus(), 40);
+      }
     }
 
     function closeEventModal() {
       const m = document.getElementById('eventModal');
       m.classList.add('hidden'); m.classList.remove('flex');
+      clearRangeCreatePreview();
     }
 
     function updateModalScorePreview() {
@@ -1926,8 +2085,8 @@
         allDay: isAllDay,
         startDate: document.getElementById('evStartDate').value,
         endDate: document.getElementById('evEndDate').value,
-        startTime: document.getElementById('evStartTimeCustom').value || '09:30',
-        endTime: document.getElementById('evEndTimeCustom').value || '10:00',
+        startTime: document.getElementById('evStartTimeSelect').value || '09:30',
+        endTime: document.getElementById('evEndTimeSelect').value || '10:00',
         completed: document.getElementById('evCompleted').checked,
         location: document.getElementById('evLocation').value.trim(),
         note: document.getElementById('evNote').value.trim(),
@@ -1960,8 +2119,8 @@
         allDay: document.getElementById('evAllDay').checked,
         startDate: document.getElementById('evStartDate').value,
         endDate: document.getElementById('evEndDate').value,
-        startTime: document.getElementById('evStartTimeCustom').value || '09:30',
-        endTime: document.getElementById('evEndTimeCustom').value || '10:00',
+        startTime: document.getElementById('evStartTimeSelect').value || '09:30',
+        endTime: document.getElementById('evEndTimeSelect').value || '10:00',
         completed: false,
         location: document.getElementById('evLocation').value.trim(),
         note: document.getElementById('evNote').value.trim(),
