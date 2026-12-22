@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>SAM 百分卡活動量管理系統 — Google 行事曆雙向同步版</title>
   <!-- APP 顯示小圖（瀏覽器分頁 / iOS 主畫面 / Android PWA） -->
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -108,25 +108,58 @@
     body.is-resizing,
     body.is-selecting-range {
       user-select: none;
+      -webkit-user-select: none;
       cursor: ns-resize;
+    }
+    /* iOS / Android 動態視窗高度與觸控流暢捲動 */
+    .app-shell {
+      height: 100vh;
+      height: 100dvh;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .touch-scroll {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+    }
+    /* 手機 / iPad 觸控裝置加大底部 Resize 把手 */
+    @media (pointer: coarse) {
+      .resize-handle {
+        height: 16px;
+      }
+      .resize-handle::after {
+        content: '';
+        display: block;
+        width: 28px;
+        height: 3px;
+        background: currentColor;
+        opacity: 0.35;
+        border-radius: 9999px;
+        margin: 6px auto 0;
+      }
+    }
+    /* 防止 iOS Safari 點擊輸入框時自動放大畫面 */
+    @media (max-width: 767px) {
+      input, select, textarea {
+        font-size: 16px !important;
+      }
     }
   </style>
 </head>
-<body class="bg-white text-slate-800 font-sans antialiased h-screen flex flex-col overflow-hidden">
+<body class="bg-white text-slate-800 font-sans antialiased app-shell flex flex-col overflow-hidden">
 
   <!-- ==================== 頂部導覽列 (Google Calendar 風格) ==================== -->
-  <header class="bg-white border-b border-gcal-grid px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-30">
-    <div class="flex items-center gap-2 sm:gap-3">
+  <header class="bg-white border-b border-gcal-grid px-2.5 sm:px-4 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-1.5 sm:gap-3 min-w-0">
       <!-- 漢堡選單 -->
-      <button onclick="toggleSidebar()" class="p-2 rounded-full hover:bg-slate-100 text-slate-600 transition active:scale-95" title="展開/收合側欄">
+      <button onclick="toggleSidebar()" class="p-2 rounded-full hover:bg-slate-100 text-slate-600 transition active:scale-95 shrink-0" title="展開/收合側欄（月曆與活動積木）">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
         </svg>
       </button>
 
       <!-- Logo -->
-      <div class="flex items-center gap-2">
-        <div class="w-9 h-9 rounded-xl shadow-sm shrink-0 overflow-hidden" title="SAM 百分卡活動量管理">
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shadow-sm shrink-0 overflow-hidden" title="SAM 百分卡活動量管理">
           <svg viewBox="0 0 512 512" class="w-full h-full block" aria-hidden="true">
             <defs>
               <linearGradient id="navLogoGrad" x1="0" y1="0" x2="1" y2="1">
@@ -166,57 +199,78 @@
         </div>
       </div>
 
-      <!-- 今天 & 上下週/月 -->
-      <div class="flex items-center gap-1 ml-1 sm:ml-3">
-        <button onclick="goToday()" class="px-3.5 py-1.5 rounded-lg border border-gcal-grid bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 transition active:scale-95">
+      <!-- 今天 & 上下日/週/月 -->
+      <div class="flex items-center gap-0.5 sm:gap-1 ml-0.5 sm:ml-2 min-w-0">
+        <button onclick="goToday()" class="px-2.5 sm:px-3.5 py-1.5 rounded-lg border border-gcal-grid bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 transition active:scale-95 shrink-0">
           今天
         </button>
-        <div class="flex items-center">
-          <button onclick="navigateDate(-1)" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-600 transition" title="上一週 / 上一月">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+        <div class="flex items-center shrink-0">
+          <button onclick="navigateDate(-1)" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-600 transition" title="上一日 / 週 / 月">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
           </button>
-          <button onclick="navigateDate(1)" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-600 transition" title="下一週 / 下一月">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          <button onclick="navigateDate(1)" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-600 transition" title="下一日 / 週 / 月">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
           </button>
         </div>
-        <h2 id="currentRangeLabel" class="text-base sm:text-lg font-semibold text-slate-800 ml-1 whitespace-nowrap">2026年 12月</h2>
+        <h2 id="currentRangeLabel" class="text-sm sm:text-lg font-semibold text-slate-800 ml-0.5 sm:ml-1 truncate">2026年 12月</h2>
       </div>
     </div>
 
     <!-- 右側工具列 -->
-    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-      <!-- 檢視切換 -->
-      <div class="inline-flex rounded-lg border border-gcal-grid bg-slate-50 p-0.5">
-        <button onclick="switchView('week')" id="viewBtn-week" class="px-3 py-1 rounded-md text-xs sm:text-sm font-semibold transition bg-white text-gcal-blue shadow-xs">週</button>
-        <button onclick="switchView('month')" id="viewBtn-month" class="px-3 py-1 rounded-md text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">月</button>
-        <button onclick="switchView('report')" id="viewBtn-report" class="px-3 py-1 rounded-md text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">百分卡報表</button>
+    <div class="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto">
+      <!-- 檢視切換（含手機友善「日」檢視） -->
+      <div class="inline-flex rounded-lg border border-gcal-grid bg-slate-50 p-0.5 shrink-0">
+        <button onclick="switchView('day')" id="viewBtn-day" class="px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">日</button>
+        <button onclick="switchView('week')" id="viewBtn-week" class="px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-semibold transition bg-white text-gcal-blue shadow-xs">週</button>
+        <button onclick="switchView('month')" id="viewBtn-month" class="px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">月</button>
+        <button onclick="switchView('report')" id="viewBtn-report" class="px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900"><span class="sm:hidden">報表</span><span class="hidden sm:inline">百分卡報表</span></button>
       </div>
 
-      <!-- Google 雙向同步按鈕 -->
-      <button id="gcalSyncBtn" onclick="handleGoogleSyncClick()" class="px-3 py-1.5 rounded-lg border border-gcal-grid bg-white hover:bg-gcal-blueSoft text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-1.5 transition active:scale-95" title="連結或立即雙向同步 Google 行事曆">
-        <span id="gcalStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
-        <span id="gcalSyncBtnText" class="whitespace-nowrap">連結 Google</span>
-      </button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Google 雙向同步按鈕 -->
+        <button id="gcalSyncBtn" onclick="handleGoogleSyncClick()" class="px-2.5 sm:px-3 py-1.5 rounded-lg border border-gcal-grid bg-white hover:bg-gcal-blueSoft text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-1.5 transition active:scale-95" title="連結或立即雙向同步 Google 行事曆">
+          <span id="gcalStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+          <span id="gcalSyncBtnText" class="whitespace-nowrap">連結 Google</span>
+        </button>
 
-      <!-- 新增活動 -->
-      <button onclick="openEventModal()" class="px-3.5 py-1.5 rounded-lg bg-gcal-blue hover:bg-gcal-blueDark text-white text-xs sm:text-sm font-semibold shadow-sm flex items-center gap-1 transition active:scale-95">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
-        <span class="hidden sm:inline">建立</span>
-      </button>
+        <!-- 新增活動 -->
+        <button onclick="openEventModal()" class="px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-gcal-blue hover:bg-gcal-blueDark text-white text-xs sm:text-sm font-semibold shadow-sm flex items-center gap-1 transition active:scale-95" title="建立新活動">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+          <span class="hidden sm:inline">建立</span>
+        </button>
 
-      <!-- 設定 (預設活動時長、Client ID、吸附單位、資料管理) -->
-      <button onclick="openSettingsModal()" class="p-2 rounded-full hover:bg-slate-100 text-slate-600 transition" title="設定（預設時長、Google 同步、資料備份）">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-        </svg>
-      </button>
+        <!-- 設定 -->
+        <button onclick="openSettingsModal()" class="p-1.5 sm:p-2 rounded-full hover:bg-slate-100 text-slate-600 transition" title="設定（預設時長、Google 同步、資料備份）">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
 
-  <!-- ==================== 即時百分卡分數儀表板 ==================== -->
-  <section class="bg-slate-50 border-b border-gcal-grid px-3 sm:px-4 py-2 shrink-0 z-20">
-    <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-2">
+  <!-- ==================== 即時百分卡分數儀表板（手機／iPad 預設收合為精簡列，保留最大行事曆空間） ==================== -->
+  <section class="bg-slate-50 border-b border-gcal-grid px-2.5 sm:px-4 py-1.5 sm:py-2 shrink-0 z-10">
+    <!-- 手機與平板精簡摘要列（點擊展開完整 6 張目標卡片） -->
+    <div onclick="toggleStatsPanel()" class="xl:hidden flex items-center justify-between gap-2 cursor-pointer select-none py-0.5">
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap text-[11px] font-bold">
+        <span class="text-slate-500">本週</span>
+        <span class="px-1.5 py-0.5 rounded-md bg-blue-100 text-gcal-blue">S:<span id="miniWeekSales">0</span></span>
+        <span class="px-1.5 py-0.5 rounded-md bg-orange-100 text-gcal-recruit">R:<span id="miniWeekRecruit">0</span></span>
+        <span class="text-slate-300">|</span>
+        <span class="text-slate-500">本月</span>
+        <span class="px-1.5 py-0.5 rounded-md bg-blue-100 text-gcal-blue">S:<span id="miniMonthSales">0</span></span>
+        <span class="px-1.5 py-0.5 rounded-md bg-orange-100 text-gcal-recruit">R:<span id="miniMonthRecruit">0</span></span>
+      </div>
+      <button type="button" class="text-[11px] font-bold text-gcal-blue flex items-center gap-0.5 shrink-0 px-1.5 py-0.5 rounded hover:bg-blue-50">
+        <span id="statsToggleText">展開儀表板</span>
+        <span id="statsToggleArrow" class="transition-transform duration-200 inline-block">▾</span>
+      </button>
+    </div>
+
+    <!-- 完整儀表板（桌面預設展開；手機／iPad 點擊摘要列展開） -->
+    <div id="statsDetailPanel" class="hidden xl:flex flex-col xl:flex-row xl:items-center justify-between gap-2 mt-2 xl:mt-0">
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 flex-1">
         <!-- 本週推銷 -->
         <div onclick="openGoalModal()" class="bg-white rounded-xl px-3 py-1.5 border border-slate-200 hover:border-gcal-blue cursor-pointer transition" title="點擊修改目標">
@@ -314,8 +368,13 @@
   <!-- ==================== 主體：左側欄 + 右側行事曆/報表 ==================== -->
   <div class="flex-1 flex overflow-hidden relative">
 
-    <!-- 左側邊欄：迷你月曆 + 活動積木面板 -->
-    <aside id="sidebar" class="w-64 sm:w-72 bg-white border-r border-gcal-grid flex flex-col shrink-0 overflow-y-auto absolute lg:static inset-y-0 left-0 z-30 transition-transform duration-200 -translate-x-full lg:translate-x-0 shadow-xl lg:shadow-none">
+    <!-- 左側邊欄：迷你月曆 + 活動積木面板（手機／iPad 全高抽屜） -->
+    <aside id="sidebar" class="w-72 bg-white border-r border-gcal-grid flex flex-col shrink-0 overflow-y-auto touch-scroll fixed lg:static inset-y-0 left-0 z-40 transition-transform duration-200 -translate-x-full lg:translate-x-0 shadow-2xl lg:shadow-none">
+      <!-- 手機／iPad 側欄標題列 -->
+      <div class="lg:hidden flex items-center justify-between px-3.5 py-3 border-b border-slate-100 bg-slate-50 shrink-0">
+        <span class="text-sm font-bold text-slate-800">月曆與活動積木</span>
+        <button onclick="toggleSidebar(false)" class="p-1.5 rounded-full hover:bg-slate-200 text-slate-600 text-sm leading-none" title="關閉側欄">✕</button>
+      </div>
       <!-- 迷你月曆 -->
       <div class="p-3 border-b border-slate-100">
         <div class="flex items-center justify-between mb-2">
@@ -336,7 +395,7 @@
         <div class="flex items-center justify-between">
           <div>
             <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider">活動積木</h3>
-            <p class="text-[11px] text-slate-400">拖拉進格子，或點選後再點格子</p>
+            <p class="text-[11px] text-slate-400">電腦拖拉；手機/iPad 點選後點行事曆</p>
           </div>
         </div>
         <div id="paletteContainer" class="space-y-3.5"></div>
@@ -344,32 +403,54 @@
     </aside>
 
     <!-- 側欄遮罩 -->
-    <div id="sidebarOverlay" onclick="toggleSidebar(false)" class="hidden fixed inset-0 bg-slate-900/30 z-20 lg:hidden"></div>
+    <div id="sidebarOverlay" onclick="toggleSidebar(false)" class="hidden fixed inset-0 bg-slate-900/40 z-30 lg:hidden"></div>
 
     <!-- 右側主視圖區 -->
-    <main class="flex-1 flex flex-col overflow-hidden bg-white">
+    <main class="flex-1 flex flex-col overflow-hidden bg-white min-w-0">
 
-      <!-- 1. 週檢視 (Week View) -->
-      <div id="view-week" class="flex-1 flex flex-col overflow-hidden">
-        <!-- 星期表頭 -->
-        <div class="grid grid-cols-[54px_1fr] sm:grid-cols-[62px_1fr] border-b border-gcal-grid bg-white shrink-0">
-          <div class="border-r border-gcal-grid flex items-end justify-center pb-1.5 text-[10px] font-semibold text-slate-400">GMT+8</div>
-          <div id="weekHeaderRow" class="grid grid-cols-7 divide-x divide-gcal-grid"></div>
-        </div>
+      <!-- 0. 單日檢視 (Day View — 手機直握最佳體驗) -->
+      <div id="view-day" class="hidden flex-1 flex flex-col overflow-hidden">
+        <!-- 本週 7 天快速切換條 -->
+        <div id="dayStripRow" class="grid grid-cols-7 border-b border-gcal-grid bg-white shrink-0 px-1 py-1.5"></div>
 
-        <!-- 全天活動列 (All-Day Row) -->
-        <div class="grid grid-cols-[54px_1fr] sm:grid-cols-[62px_1fr] border-b border-gcal-grid bg-slate-50/70 shrink-0 min-h-[38px]">
+        <!-- 單日全天活動列 -->
+        <div class="grid grid-cols-[50px_1fr] sm:grid-cols-[62px_1fr] border-b border-gcal-grid bg-slate-50/70 shrink-0 min-h-[38px]">
           <div class="border-r border-gcal-grid flex items-center justify-center text-[11px] font-semibold text-slate-500 px-1 text-center">全天</div>
-          <div id="weekAllDayRow" class="grid grid-cols-7 divide-x divide-gcal-grid"></div>
+          <div id="dayAllDayRow" class="min-w-0"></div>
         </div>
 
-        <!-- 時間軸捲動區 -->
-        <div id="weekGridScroll" class="flex-1 overflow-y-auto relative">
-          <div id="weekGridInner" class="grid grid-cols-[54px_1fr] sm:grid-cols-[62px_1fr] relative">
-            <!-- 左側時間刻度 -->
-            <div id="weekTimeAxis" class="border-r border-gcal-grid bg-white select-none relative"></div>
-            <!-- 右側 7 天絕對定位事件欄 -->
-            <div id="weekColumnsGrid" class="grid grid-cols-7 divide-x divide-gcal-grid relative"></div>
+        <!-- 單日時間軸捲動區 -->
+        <div id="dayGridScroll" class="flex-1 overflow-y-auto touch-scroll relative">
+          <div class="grid grid-cols-[50px_1fr] sm:grid-cols-[62px_1fr] relative">
+            <div id="dayTimeAxis" class="border-r border-gcal-grid bg-white select-none relative"></div>
+            <div id="dayColumnGrid" class="relative"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. 週檢視 (Week View — 統一雙向捲動 + 固定表頭與時間軸，手機可左右滑動不擠壓) -->
+      <div id="view-week" class="flex-1 flex flex-col overflow-hidden">
+        <div id="weekGridScroll" class="flex-1 overflow-auto touch-scroll relative">
+          <div class="min-w-[680px] md:min-w-full relative">
+            <!-- 固定頂部：星期表頭 + 全天活動列 -->
+            <div class="sticky top-0 z-30 bg-white shadow-[0_1px_0_0_#dadce0]">
+              <div class="grid grid-cols-[50px_1fr] sm:grid-cols-[62px_1fr] border-b border-gcal-grid bg-white">
+                <div class="sticky left-0 z-40 bg-white border-r border-gcal-grid flex items-end justify-center pb-1.5 text-[10px] font-semibold text-slate-400">GMT+8</div>
+                <div id="weekHeaderRow" class="grid grid-cols-7 divide-x divide-gcal-grid"></div>
+              </div>
+              <div class="grid grid-cols-[50px_1fr] sm:grid-cols-[62px_1fr] bg-slate-50/95 min-h-[36px]">
+                <div class="sticky left-0 z-40 bg-slate-50 border-r border-gcal-grid flex items-center justify-center text-[11px] font-semibold text-slate-500 px-1 text-center">全天</div>
+                <div id="weekAllDayRow" class="grid grid-cols-7 divide-x divide-gcal-grid"></div>
+              </div>
+            </div>
+
+            <!-- 時間軸 + 7 天欄位 -->
+            <div id="weekGridInner" class="grid grid-cols-[50px_1fr] sm:grid-cols-[62px_1fr] relative">
+              <!-- 左側固定時間刻度 -->
+              <div id="weekTimeAxis" class="sticky left-0 z-20 border-r border-gcal-grid bg-white select-none"></div>
+              <!-- 右側 7 天絕對定位事件欄 -->
+              <div id="weekColumnsGrid" class="grid grid-cols-7 divide-x divide-gcal-grid relative"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -377,9 +458,9 @@
       <!-- 2. 月檢視 (Month View) -->
       <div id="view-month" class="hidden flex-1 flex flex-col overflow-hidden">
         <div class="grid grid-cols-7 border-b border-gcal-grid bg-slate-50 text-center text-xs font-bold text-slate-600 py-2 shrink-0">
-          <div>週一</div><div>週二</div><div>週三</div><div>週四</div><div>週五</div><div class="text-gcal-blue">週六</div><div class="text-gcal-recruit">週日</div>
+          <div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div class="text-gcal-blue">六</div><div class="text-gcal-recruit">日</div>
         </div>
-        <div id="monthGrid" class="flex-1 grid grid-cols-7 auto-rows-fr divide-x divide-y divide-gcal-grid overflow-y-auto"></div>
+        <div id="monthGrid" class="flex-1 grid grid-cols-7 auto-rows-fr divide-x divide-y divide-gcal-grid overflow-y-auto touch-scroll"></div>
       </div>
 
       <!-- 3. 百分卡報表 (Report View) -->
@@ -1135,20 +1216,171 @@
       return placed;
     }
 
+    function buildAllDayCellHtml(dk) {
+      const allDays = state.events.filter(e => e.allDay && e.startDate <= dk && e.endDate >= dk);
+      const pills = allDays.map(ev => {
+        const t = TYPE_MAP[ev.typeId] || ACTIVITY_TYPES[0];
+        const c = getCategoryColors(t.category);
+        return `
+          <div draggable="true"
+               ondragstart="handleEventDragStart(event, '${ev.id}')"
+               onclick="event.stopPropagation(); openEventModal('${ev.id}')"
+               class="truncate rounded-md px-1.5 py-0.5 text-[11px] font-bold cursor-pointer mb-1 shadow-xs ${c.block}">
+            ${ev.completed ? '✓ ' : ''}${t.code} ${ev.target || t.name}
+          </div>
+        `;
+      }).join('');
+      return `
+        <div class="p-1 min-h-[36px] cursor-pointer hover:bg-slate-100/70 transition"
+             ondragover="handleAllDayDragOver(event)"
+             ondragleave="handleAllDayDragLeave(event)"
+             ondrop="handleAllDayDrop(event, '${dk}')"
+             onclick="handleAllDayClick('${dk}')">
+          ${pills}
+        </div>
+      `;
+    }
+
+    function buildTimedDayColumnHtml(dk, isToday, nowTopPx) {
+      const timedEvents = state.events.filter(e => !e.allDay && e.startDate === dk);
+      const laidOut = layoutOverlappingEvents(timedEvents);
+
+      // 背景整點 + 半小時虛線
+      const bgLines = Array.from({ length: 24 }, () => `
+        <div class="h-[64px] border-b border-gcal-grid relative pointer-events-none">
+          <div class="half-hour-line absolute left-0 right-0 top-1/2"></div>
+        </div>
+      `).join('');
+
+      // 事件區塊（等比例分鐘高度 + 底部 Resize 把手）
+      const evHtml = laidOut.map(item => {
+        const { ev, startMin, endMin, col, totalCols } = item;
+        const t = TYPE_MAP[ev.typeId] || ACTIVITY_TYPES[0];
+        const c = getCategoryColors(t.category);
+        const duration = Math.max(15, endMin - startMin);
+        const topPx = (startMin / 60) * HOUR_HEIGHT;
+        const rawHeight = (duration / 60) * HOUR_HEIGHT;
+        const heightPx = Math.max(24, rawHeight - 2);
+        const leftPct = (col / totalCols) * 100;
+        const widthPct = (1 / totalCols) * 100;
+        const pts = t.points * (Number(ev.count) || 1);
+        const isShort = duration <= 30;
+
+        return `
+          <div id="evblock-${ev.id}"
+               draggable="true"
+               ondragstart="handleEventDragStart(event, '${ev.id}')"
+               onclick="event.stopPropagation(); openEventModal('${ev.id}')"
+               style="top:${topPx}px; height:${heightPx}px; left:calc(${leftPct}% + 2px); width:calc(${widthPct}% - 4px);"
+               class="absolute rounded-lg shadow-xs cursor-pointer overflow-hidden flex flex-col justify-between transition-colors z-10 ${c.block}">
+            <div class="px-1.5 ${isShort ? 'py-0.5' : 'py-1'} leading-tight overflow-hidden">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-extrabold truncate">${ev.completed ? '✓ ' : ''}${t.code} ${ev.target || t.name}</span>
+                ${pts > 0 ? `<span class="text-[10px] font-extrabold shrink-0">+${pts}</span>` : ''}
+              </div>
+              ${!isShort ? `<div class="text-[10px] opacity-85 truncate mt-0.5">${ev.startTime}–${ev.endTime} (${formatDurationLabel(duration)})</div>` : ''}
+            </div>
+            <div class="resize-handle shrink-0 w-full"
+                 onpointerdown="startResizeEvent(event, '${ev.id}')"
+                 onclick="event.stopPropagation()"></div>
+          </div>
+        `;
+      }).join('');
+
+      // 目前時間紅線
+      const nowLine = isToday ? `
+        <div class="absolute left-0 right-0 pointer-events-none z-20 flex items-center" style="top:${nowTopPx}px;">
+          <div class="w-2.5 h-2.5 rounded-full bg-rose-500 -ml-1.5"></div>
+          <div class="flex-1 h-0.5 bg-rose-500"></div>
+        </div>
+      ` : '';
+
+      return `
+        <div class="relative h-full day-col cursor-pointer hover:bg-slate-50/30"
+             data-date="${dk}"
+             onpointerdown="startRangeCreate(event, '${dk}')"
+             ondragover="handleWeekColDragOver(event, '${dk}')"
+             ondragleave="handleWeekColDragLeave(event)"
+             ondrop="handleWeekColDrop(event, '${dk}')"
+             onclick="handleWeekColClick(event, '${dk}')">
+          ${bgLines}
+          <div class="drop-guide hidden absolute left-0 right-0 pointer-events-none z-30 border-t-2 border-gcal-blue">
+            <span class="drop-guide-label absolute -top-5 left-1 bg-gcal-blue text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs">09:15</span>
+          </div>
+          ${evHtml}
+          ${nowLine}
+        </div>
+      `;
+    }
+
+    function openDayViewFor(dateKey) {
+      state.currentDate = parseDateKey(dateKey);
+      state.miniCalDate = new Date(state.currentDate.getFullYear(), state.currentDate.getMonth(), 1);
+      switchView('day');
+    }
+
+    // 單日檢視（手機直握最佳體驗，頂部附本週 7 天快速切換條）
+    function renderDayView() {
+      const weekDates = getWeekDates(state.currentDate);
+      const todayKey = formatDateKey(new Date());
+      const selKey = formatDateKey(state.currentDate);
+      const dayShort = ['一', '二', '三', '四', '五', '六', '日'];
+
+      document.getElementById('dayStripRow').innerHTML = weekDates.map((d, idx) => {
+        const dk = formatDateKey(d);
+        const isToday = dk === todayKey;
+        const isSel = dk === selKey;
+        const stats = calcScoreForEvents(state.events.filter(e => e.startDate === dk));
+        const hasPts = stats.sales > 0 || stats.recruit > 0;
+        return `
+          <button type="button" onclick="selectMiniCalDate('${dk}')"
+                  class="flex flex-col items-center py-1 rounded-xl transition ${isSel ? 'bg-gcal-blueSoft/70' : 'hover:bg-slate-50'}">
+            <span class="text-[10px] font-semibold ${isSel || isToday ? 'text-gcal-blue' : 'text-slate-500'}">${dayShort[idx]}</span>
+            <span class="mt-0.5 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold
+              ${isSel ? 'bg-gcal-blue text-white shadow-xs' : isToday ? 'bg-blue-100 text-gcal-blue' : 'text-slate-800'}">
+              ${d.getDate()}
+            </span>
+            <span class="mt-0.5 flex items-center gap-0.5 h-1.5">
+              ${stats.sales > 0 ? '<span class="w-1.5 h-1.5 rounded-full bg-gcal-blue"></span>' : ''}
+              ${stats.recruit > 0 ? '<span class="w-1.5 h-1.5 rounded-full bg-gcal-recruit"></span>' : ''}
+              ${!hasPts ? '<span class="w-1 h-1 rounded-full bg-transparent"></span>' : ''}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('dayAllDayRow').innerHTML = buildAllDayCellHtml(selKey);
+
+      const axisEl = document.getElementById('dayTimeAxis');
+      axisEl.style.height = `${24 * HOUR_HEIGHT}px`;
+      axisEl.innerHTML = Array.from({ length: 24 }, (_, h) => `
+        <div class="h-[64px] relative pr-1.5 sm:pr-2 text-right">
+          ${h > 0 ? `<span class="text-[10px] sm:text-[11px] font-medium text-slate-400 -top-2 relative">${pad2(h)}:00</span>` : ''}
+        </div>
+      `).join('');
+
+      const colWrap = document.getElementById('dayColumnGrid');
+      colWrap.style.height = `${24 * HOUR_HEIGHT}px`;
+      const now = new Date();
+      const nowTopPx = ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR_HEIGHT;
+      colWrap.innerHTML = buildTimedDayColumnHtml(selKey, selKey === todayKey, nowTopPx);
+    }
+
     function renderWeekView() {
       const weekDates = getWeekDates(state.currentDate);
       const todayKey = formatDateKey(new Date());
       const dayNames = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 
-      // 星期標題列
+      // 星期標題列（點擊日期可切換單日檢視）
       document.getElementById('weekHeaderRow').innerHTML = weekDates.map((d, idx) => {
         const dk = formatDateKey(d);
         const isToday = dk === todayKey;
         const stats = calcScoreForEvents(state.events.filter(e => e.startDate === dk));
         return `
-          <div class="py-2 px-1 text-center ${isToday ? 'bg-gcal-blueSoft/40' : ''}">
+          <div onclick="openDayViewFor('${dk}')" title="點擊切換至單日檢視"
+               class="py-1.5 sm:py-2 px-1 text-center cursor-pointer hover:bg-slate-50 transition ${isToday ? 'bg-gcal-blueSoft/40' : ''}">
             <div class="text-[11px] font-semibold ${isToday ? 'text-gcal-blue' : 'text-slate-500'}">${dayNames[idx]}</div>
-            <div class="mt-0.5 inline-flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold ${isToday ? 'bg-gcal-blue text-white' : 'text-slate-800'}">
+            <div class="mt-0.5 inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-full text-xs sm:text-sm font-bold ${isToday ? 'bg-gcal-blue text-white' : 'text-slate-800'}">
               ${d.getDate()}
             </div>
             <div class="mt-0.5 flex items-center justify-center gap-1 text-[10px] font-bold min-h-[16px]">
@@ -1160,38 +1392,14 @@
       }).join('');
 
       // 全天活動列
-      document.getElementById('weekAllDayRow').innerHTML = weekDates.map(d => {
-        const dk = formatDateKey(d);
-        const allDays = state.events.filter(e => e.allDay && e.startDate <= dk && e.endDate >= dk);
-        const pills = allDays.map(ev => {
-          const t = TYPE_MAP[ev.typeId] || ACTIVITY_TYPES[0];
-          const c = getCategoryColors(t.category);
-          return `
-            <div draggable="true"
-                 ondragstart="handleEventDragStart(event, '${ev.id}')"
-                 onclick="event.stopPropagation(); openEventModal('${ev.id}')"
-                 class="truncate rounded-md px-1.5 py-0.5 text-[11px] font-bold cursor-pointer mb-1 shadow-xs ${c.block}">
-              ${ev.completed ? '✓ ' : ''}${t.code} ${ev.target || t.name}
-            </div>
-          `;
-        }).join('');
-        return `
-          <div class="p-1 min-h-[36px] cursor-pointer hover:bg-slate-100/70 transition"
-               ondragover="handleAllDayDragOver(event)"
-               ondragleave="handleAllDayDragLeave(event)"
-               ondrop="handleAllDayDrop(event, '${dk}')"
-               onclick="handleAllDayClick('${dk}')">
-            ${pills}
-          </div>
-        `;
-      }).join('');
+      document.getElementById('weekAllDayRow').innerHTML = weekDates.map(d => buildAllDayCellHtml(formatDateKey(d))).join('');
 
       // 時間軸 00:00 - 23:00
       const axisEl = document.getElementById('weekTimeAxis');
       axisEl.style.height = `${24 * HOUR_HEIGHT}px`;
       axisEl.innerHTML = Array.from({ length: 24 }, (_, h) => `
-        <div class="h-[64px] relative pr-2 text-right">
-          ${h > 0 ? `<span class="text-[11px] font-medium text-slate-400 -top-2 relative">${pad2(h)}:00</span>` : ''}
+        <div class="h-[64px] relative pr-1.5 sm:pr-2 text-right">
+          ${h > 0 ? `<span class="text-[10px] sm:text-[11px] font-medium text-slate-400 -top-2 relative">${pad2(h)}:00</span>` : ''}
         </div>
       `).join('');
 
@@ -1203,83 +1411,25 @@
 
       colsEl.innerHTML = weekDates.map(d => {
         const dk = formatDateKey(d);
-        const isToday = dk === todayKey;
-        const timedEvents = state.events.filter(e => !e.allDay && e.startDate === dk);
-        const laidOut = layoutOverlappingEvents(timedEvents);
-
-        // 背景整點 + 半小時虛線
-        const bgLines = Array.from({ length: 24 }, (_, h) => `
-          <div class="h-[64px] border-b border-gcal-grid relative pointer-events-none">
-            <div class="half-hour-line absolute left-0 right-0 top-1/2"></div>
-          </div>
-        `).join('');
-
-        // 事件區塊（等比例分鐘高度 + 底部 Resize 把手）
-        const evHtml = laidOut.map(item => {
-          const { ev, startMin, endMin, col, totalCols } = item;
-          const t = TYPE_MAP[ev.typeId] || ACTIVITY_TYPES[0];
-          const c = getCategoryColors(t.category);
-          const duration = Math.max(15, endMin - startMin);
-          const topPx = (startMin / 60) * HOUR_HEIGHT;
-          const rawHeight = (duration / 60) * HOUR_HEIGHT;
-          const heightPx = Math.max(22, rawHeight - 2);
-          const leftPct = (col / totalCols) * 100;
-          const widthPct = (1 / totalCols) * 100;
-          const pts = t.points * (Number(ev.count) || 1);
-          const isShort = duration <= 30;
-
-          return `
-            <div id="evblock-${ev.id}"
-                 draggable="true"
-                 ondragstart="handleEventDragStart(event, '${ev.id}')"
-                 onclick="event.stopPropagation(); openEventModal('${ev.id}')"
-                 style="top:${topPx}px; height:${heightPx}px; left:calc(${leftPct}% + 2px); width:calc(${widthPct}% - 4px);"
-                 class="absolute rounded-lg shadow-xs cursor-pointer overflow-hidden flex flex-col justify-between transition-colors z-10 ${c.block}">
-              <div class="px-1.5 ${isShort ? 'py-0.5' : 'py-1'} leading-tight overflow-hidden">
-                <div class="flex items-center justify-between gap-1">
-                  <span class="text-[11px] font-extrabold truncate">${ev.completed ? '✓ ' : ''}${t.code} ${ev.target || t.name}</span>
-                  ${pts > 0 ? `<span class="text-[10px] font-extrabold shrink-0">+${pts}</span>` : ''}
-                </div>
-                ${!isShort ? `<div class="text-[10px] opacity-85 truncate mt-0.5">${ev.startTime}–${ev.endTime} (${formatDurationLabel(duration)})</div>` : ''}
-              </div>
-              <div class="resize-handle shrink-0 w-full"
-                   onpointerdown="startResizeEvent(event, '${ev.id}')"
-                   onclick="event.stopPropagation()"></div>
-            </div>
-          `;
-        }).join('');
-
-        // 目前時間紅線
-        const nowLine = isToday ? `
-          <div class="absolute left-0 right-0 pointer-events-none z-20 flex items-center" style="top:${nowTopPx}px;">
-            <div class="w-2.5 h-2.5 rounded-full bg-rose-500 -ml-1.5"></div>
-            <div class="flex-1 h-0.5 bg-rose-500"></div>
-          </div>
-        ` : '';
-
-        return `
-          <div class="relative h-full day-col cursor-pointer hover:bg-slate-50/30"
-               data-date="${dk}"
-               onpointerdown="startRangeCreate(event, '${dk}')"
-               ondragover="handleWeekColDragOver(event, '${dk}')"
-               ondragleave="handleWeekColDragLeave(event)"
-               ondrop="handleWeekColDrop(event, '${dk}')"
-               onclick="handleWeekColClick(event, '${dk}')">
-            ${bgLines}
-            <div class="drop-guide hidden absolute left-0 right-0 pointer-events-none z-30 border-t-2 border-gcal-blue">
-              <span class="drop-guide-label absolute -top-5 left-1 bg-gcal-blue text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs">09:15</span>
-            </div>
-            ${evHtml}
-            ${nowLine}
-          </div>
-        `;
+        return buildTimedDayColumnHtml(dk, dk === todayKey, nowTopPx);
       }).join('');
     }
 
     function scrollToStartHour() {
-      const wrap = document.getElementById('weekGridScroll');
-      if (wrap) {
-        wrap.scrollTop = (Number(state.settings.scrollStartHour) || 7) * HOUR_HEIGHT;
+      const targetTop = (Number(state.settings.scrollStartHour) || 7) * HOUR_HEIGHT;
+      const weekWrap = document.getElementById('weekGridScroll');
+      if (weekWrap) {
+        weekWrap.scrollTop = targetTop;
+        // 手機版週檢視自動水平捲動到目前選定日期所在的欄位
+        if (window.innerWidth < 768 && state.view === 'week') {
+          const dayIdx = (state.currentDate.getDay() + 6) % 7; // 週一=0 ... 週日=6
+          const colW = (weekWrap.scrollWidth - 50) / 7;
+          weekWrap.scrollLeft = Math.max(0, dayIdx * colW - (weekWrap.clientWidth - 50 - colW) / 2);
+        }
+      }
+      const dayWrap = document.getElementById('dayGridScroll');
+      if (dayWrap) {
+        dayWrap.scrollTop = targetTop;
       }
     }
 
@@ -1307,13 +1457,19 @@
       }
     }
 
-    // ==================== 7.5 週檢視拖拉建立時間段（Google 行事曆操作體驗） ====================
+    // ==================== 7.5 拖拉建立時間段（桌機直接拖拉／手機與 iPad 長按後拖拉） ====================
     function clearRangeCreatePreview() {
       document.querySelectorAll('.range-create-preview').forEach(el => el.remove());
     }
 
+    function onRangeTouchMovePrevent(e) {
+      if (rangeCreateState && rangeCreateState.hasDragged) {
+        e.preventDefault();
+      }
+    }
+
     function startRangeCreate(e, dateKey) {
-      if (e.button !== 0 || e.pointerType === 'touch') return;
+      if (e.pointerType !== 'touch' && e.button !== 0) return;
       if (e.target.closest('[id^="evblock-"]') || e.target.closest('.resize-handle')) return;
       if (resizeState) return;
 
@@ -1321,11 +1477,16 @@
       const colEl = e.currentTarget;
       const snap = Number(state.settings.snapMinutes) || 15;
       const anchorMins = Math.min(23 * 60 + 45, getSnappedMinutesFromPointer(colEl, e.clientY));
+      const isTouch = e.pointerType === 'touch';
 
       rangeCreateState = {
         colEl,
         dateKey,
         snap,
+        isTouch,
+        touchArmed: !isTouch,
+        longPressTimer: null,
+        startClientX: e.clientX,
         startClientY: e.clientY,
         anchorMins,
         startMins: anchorMins,
@@ -1333,6 +1494,19 @@
         hasDragged: false,
         previewEl: null
       };
+
+      // 手機 / iPad 觸控：正常滑動保留捲動手勢，長按 320ms 即啟動拖拉選取時間段
+      if (isTouch) {
+        rangeCreateState.longPressTimer = setTimeout(() => {
+          if (!rangeCreateState) return;
+          rangeCreateState.touchArmed = true;
+          rangeCreateState.hasDragged = true;
+          document.body.classList.add('is-selecting-range');
+          if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
+          updateRangePreviewEl(rangeCreateState);
+        }, 320);
+        window.addEventListener('touchmove', onRangeTouchMovePrevent, { passive: false });
+      }
 
       window.addEventListener('pointermove', onRangeCreateMove);
       window.addEventListener('pointerup', onRangeCreateEnd);
@@ -1374,7 +1548,17 @@
     function onRangeCreateMove(e) {
       if (!rangeCreateState) return;
       const st = rangeCreateState;
+      const dx = Math.abs(e.clientX - st.startClientX);
       const dy = Math.abs(e.clientY - st.startClientY);
+
+      // 觸控尚未達長按門檻時若滑動，代表使用者在捲動行事曆，立即退出不干擾捲動
+      if (st.isTouch && !st.touchArmed) {
+        if (dx > 8 || dy > 8) {
+          cleanupRangeCreate(false);
+        }
+        return;
+      }
+
       if (!st.hasDragged && dy < 6) return;
 
       if (!st.hasDragged) {
@@ -1382,8 +1566,8 @@
         document.body.classList.add('is-selecting-range');
       }
 
-      // 靠近捲動區邊緣時自動微幅捲動
-      const scrollWrap = document.getElementById('weekGridScroll');
+      // 靠近捲動區邊緣時自動微幅捲動（支援週檢視與單日檢視）
+      const scrollWrap = st.colEl.closest('#weekGridScroll, #dayGridScroll');
       if (scrollWrap) {
         const sRect = scrollWrap.getBoundingClientRect();
         if (e.clientY < sRect.top + 36) scrollWrap.scrollTop -= 14;
@@ -1422,6 +1606,8 @@
     }
 
     function cleanupRangeCreate(keepPreview = false) {
+      if (rangeCreateState?.longPressTimer) clearTimeout(rangeCreateState.longPressTimer);
+      window.removeEventListener('touchmove', onRangeTouchMovePrevent);
       window.removeEventListener('pointermove', onRangeCreateMove);
       window.removeEventListener('pointerup', onRangeCreateEnd);
       window.removeEventListener('pointercancel', onRangeCreateCancel);
@@ -1582,6 +1768,7 @@
 
       window.addEventListener('pointermove', onResizeMove);
       window.addEventListener('pointerup', onResizeEnd);
+      window.addEventListener('pointercancel', onResizeEnd);
     }
 
     function onResizeMove(e) {
@@ -1601,6 +1788,7 @@
       if (!resizeState) return;
       window.removeEventListener('pointermove', onResizeMove);
       window.removeEventListener('pointerup', onResizeEnd);
+      window.removeEventListener('pointercancel', onResizeEnd);
       document.body.classList.remove('is-resizing');
 
       const { ev, newDur, origStartMs } = resizeState;
@@ -1656,7 +1844,7 @@
         }).join('');
 
         html += `
-          <div class="min-h-[106px] p-1.5 flex flex-col cursor-pointer transition ${inMonth ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/70 text-slate-400'}"
+          <div class="min-h-[78px] sm:min-h-[106px] p-1 sm:p-1.5 flex flex-col cursor-pointer transition ${inMonth ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/70 text-slate-400'}"
                ondragover="event.preventDefault(); this.classList.add('month-drop-active');"
                ondragleave="this.classList.remove('month-drop-active');"
                ondrop="handleMonthDrop(event, '${dk}')"
@@ -1807,6 +1995,14 @@
       document.getElementById('statMonthSales').textContent = ms.sales;
       document.getElementById('statMonthRecruit').textContent = ms.recruit;
       document.getElementById('statMonthTotal').textContent = ms.total;
+
+      const mws = document.getElementById('miniWeekSales');
+      if (mws) {
+        mws.textContent = ws.sales;
+        document.getElementById('miniWeekRecruit').textContent = ws.recruit;
+        document.getElementById('miniMonthSales').textContent = ms.sales;
+        document.getElementById('miniMonthRecruit').textContent = ms.recruit;
+      }
 
       document.getElementById('goalTextWeekSales').textContent = `目標 ${g.weekSales}`;
       document.getElementById('goalTextWeekRecruit').textContent = `目標 ${g.weekRecruit}`;
@@ -2293,12 +2489,34 @@
     });
 
     // ==================== 14. 導覽與視圖切換 ====================
+    function toggleStatsPanel() {
+      const panel = document.getElementById('statsDetailPanel');
+      const txt = document.getElementById('statsToggleText');
+      const arrow = document.getElementById('statsToggleArrow');
+      if (!panel) return;
+      const isHidden = panel.classList.contains('hidden');
+      if (isHidden) {
+        panel.classList.remove('hidden');
+        panel.classList.add('flex');
+        if (txt) txt.textContent = '收合儀表板';
+        if (arrow) arrow.style.transform = 'rotate(180deg)';
+      } else {
+        panel.classList.add('hidden');
+        panel.classList.remove('flex');
+        if (txt) txt.textContent = '展開儀表板';
+        if (arrow) arrow.style.transform = '';
+      }
+    }
+
     function updateRangeLabel() {
       const d = state.currentDate;
       const el = document.getElementById('currentRangeLabel');
-      if (state.view === 'week') {
+      const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+      if (state.view === 'day') {
+        el.textContent = `${d.getMonth() + 1}/${d.getDate()} (週${dayNames[d.getDay()]})`;
+      } else if (state.view === 'week') {
         const w = getWeekDates(d);
-        el.textContent = `${w[0].getFullYear()}年 ${w[0].getMonth() + 1}/${w[0].getDate()} – ${w[6].getMonth() + 1}/${w[6].getDate()}`;
+        el.textContent = `${w[0].getFullYear()}年 ${w[0].getMonth() + 1}/${w[0].getDate()}–${w[6].getMonth() + 1}/${w[6].getDate()}`;
       } else {
         el.textContent = `${d.getFullYear()}年 ${d.getMonth() + 1}月`;
       }
@@ -2306,7 +2524,8 @@
 
     function navigateDate(delta) {
       const d = new Date(state.currentDate);
-      if (state.view === 'week') d.setDate(d.getDate() + delta * 7);
+      if (state.view === 'day') d.setDate(d.getDate() + delta);
+      else if (state.view === 'week') d.setDate(d.getDate() + delta * 7);
       else d.setMonth(d.getMonth() + delta);
       state.currentDate = d;
       state.miniCalDate = new Date(d.getFullYear(), d.getMonth(), 1);
@@ -2317,14 +2536,16 @@
       state.currentDate = new Date();
       state.miniCalDate = new Date();
       renderAll();
-      if (state.view === 'week') scrollToStartHour();
+      if (state.view === 'week' || state.view === 'day') scrollToStartHour();
     }
 
     function switchView(v) {
       state.view = v;
-      ['week', 'month', 'report'].forEach(k => {
-        document.getElementById('view-' + k).classList.toggle('hidden', k !== v);
+      ['day', 'week', 'month', 'report'].forEach(k => {
+        const el = document.getElementById('view-' + k);
+        if (el) el.classList.toggle('hidden', k !== v);
         const btn = document.getElementById('viewBtn-' + k);
+        if (!btn) return;
         if (k === v) {
           btn.classList.add('bg-white', 'text-gcal-blue', 'shadow-xs');
           btn.classList.remove('text-slate-600');
@@ -2334,6 +2555,7 @@
         }
       });
       renderAll();
+      if (v === 'week' || v === 'day') scrollToStartHour();
     }
 
     function setReportPeriod(p) {
@@ -2401,6 +2623,7 @@
       updateRangeLabel();
       renderMiniCal();
       renderStats();
+      if (state.view === 'day') renderDayView();
       if (state.view === 'week') renderWeekView();
       if (state.view === 'month') renderMonthView();
       if (state.view === 'report') renderReportView();
@@ -2707,8 +2930,8 @@
       renderPalette();
       setScoreMode(state.scoreMode);
       updateGoogleSyncUI();
-      renderAll();
-      scrollToStartHour();
+      // 手機窄螢幕預設啟動單日檢視，iPad 與桌機預設週檢視
+      switchView(window.innerWidth < 640 ? 'day' : 'week');
     });
   </script>
 </body>
