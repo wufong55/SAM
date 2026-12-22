@@ -618,12 +618,21 @@
             <input id="setGcalClientId" type="text" placeholder="xxx.apps.googleusercontent.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono" />
             <p class="text-[11px] text-slate-400 mt-1">若團隊已於程式碼頂端填入 <code class="bg-slate-100 px-1 rounded">DEFAULT_GOOGLE_CLIENT_ID</code>，此欄留空即可直接登入。</p>
           </div>
-          <div class="flex items-center justify-between bg-gcal-blueSoft/70 border border-blue-100 rounded-xl p-3 text-xs text-slate-700">
-            <div>
-              <div class="font-bold text-gcal-blueDark">同步目標：專屬子日曆「百分卡活動量」</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">快取日曆 ID：<span id="setCachedCalId" class="font-mono">尚未建立</span></div>
+          <div class="bg-gcal-blueSoft/70 border border-blue-100 rounded-xl p-3 text-xs text-slate-700 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="font-bold text-gcal-blueDark">同步目標：專屬子日曆「百分卡活動量」</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">快取日曆 ID：<span id="setCachedCalId" class="font-mono">尚未建立</span></div>
+              </div>
+              <button id="setGcalDisconnectBtn" onclick="disconnectGoogle()" class="hidden px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs shrink-0">中斷連結</button>
             </div>
-            <button id="setGcalDisconnectBtn" onclick="disconnectGoogle()" class="hidden px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs shrink-0">中斷連結</button>
+            <div class="pt-1.5 border-t border-blue-200/70 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+              <span class="font-semibold text-slate-700">同步顏色保留：</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-gcal-blue inline-block"></span>推銷（藍）</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-gcal-recruit inline-block"></span>增員（橘）</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-gcal-meetingBg inline-block"></span>開會（深灰）</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-gcal-other inline-block"></span>其他（綠）</span>
+            </div>
           </div>
         </div>
 
@@ -736,6 +745,18 @@
     ];
     const TYPE_MAP = Object.fromEntries(ACTIVITY_TYPES.map(t => [t.id, t]));
     const CODE_TO_TYPE = Object.fromEntries(ACTIVITY_TYPES.map(t => [t.code, t]));
+    // Google Calendar 事件 colorId 對應表（保留本系統各分類預設顏色區塊）
+    // 7=孔雀藍(#039be5), 6=柑橘橘(#f4511e), 8=石墨灰(#616161), 10=羅勒綠(#0b8043)
+    const GCAL_CATEGORY_COLOR_ID = {
+      sales: '7',
+      recruit: '6',
+      meeting: '8',
+      other: '10'
+    };
+    function getGoogleColorId(typeId) {
+      const t = TYPE_MAP[typeId] || ACTIVITY_TYPES[0];
+      return GCAL_CATEGORY_COLOR_ID[t.category] || '7';
+    }
     const STORAGE_KEY = 'sam_activity_cal_v2';
 
     // ==================== 2. 系統狀態 ====================
@@ -2315,6 +2336,7 @@
         summary,
         location: ev.location || '',
         description: desc,
+        colorId: getGoogleColorId(ev.typeId),
         extendedProperties: {
           private: {
             sopApp: 'sam_v2',
@@ -2437,10 +2459,32 @@
         const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?singleEvents=true&maxResults=1000&timeMin=${encodeURIComponent(minD.toISOString())}&timeMax=${encodeURIComponent(maxD.toISOString())}`;
         const data = await gcalFetch(url);
 
-        const remote = (data.items || [])
-          .filter(x => x.status !== 'cancelled')
-          .map(parseGoogleEventToLocal)
-          .filter(Boolean);
+        const remoteItems = (data.items || []).filter(x => x.status !== 'cancelled');
+        const remote = [];
+        const colorFixQueue = [];
+
+        for (const gEv of remoteItems) {
+          const parsed = parseGoogleEventToLocal(gEv);
+          if (!parsed) continue;
+          remote.push(parsed);
+          const expectedColorId = getGoogleColorId(parsed.typeId);
+          // 保留程式預設顏色：若雲端活動尚未設色或與分類預設色不符，自動補寫對應 colorId
+          if (gEv.id && gEv.colorId !== expectedColorId) {
+            colorFixQueue.push({ gcalId: gEv.id, colorId: expectedColorId });
+          }
+        }
+
+        // 分批補寫顏色，避免觸發 Google API 速率限制
+        const BATCH_SIZE = 5;
+        for (let i = 0; i < colorFixQueue.length; i += BATCH_SIZE) {
+          const batch = colorFixQueue.slice(i, i + BATCH_SIZE);
+          await Promise.all(batch.map(item =>
+            gcalFetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(item.gcalId)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ colorId: item.colorId })
+            }).catch(() => null)
+          ));
+        }
 
         const minKey = formatDateKey(minD), maxKey = formatDateKey(maxD);
         const keptOutside = state.events.filter(e => !e.isDemo && (e.startDate < minKey || e.startDate > maxKey));
